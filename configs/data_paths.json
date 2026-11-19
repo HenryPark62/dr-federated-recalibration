@@ -1,0 +1,31 @@
+{
+  "_comment": "Local dataset roots. Edit these when running on another machine (see data_download/README.md).",
+  "aptos": {
+    "root": "D:/Dataset/Fundus/APTOS2019",
+    "labels": "train.csv",
+    "images": "train_images"
+  },
+  "ddr": {
+    "root": "D:/Dataset/federated_early_dr_data/DDR",
+    "labels": "DR_grading.csv",
+    "images": "DR_grading/DR_grading"
+  },
+  "messidor2": {
+    "root": "D:/Dataset/federated_early_dr_data/messidor-2",
+    "labels": "messidor_data.csv",
+    "images": "messidor-2/preprocess"
+  },
+  "idrid": {
+    "_comment": "Official IDRiD disease-grading set (413 train + 103 test = 516), used as the unseen client",
+    "root": "D:/Dataset/Fundus/IDRiD/B. Disease Grading",
+    "labels_train": "2. Groundtruths/a. IDRiD_Disease Grading_Training Labels.csv",
+    "labels_test": "2. Groundtruths/b. IDRiD_Disease Grading_Testing Labels.csv",
+    "images_train": "1. Original Images/a. Training Set",
+    "images_test": "1. Original Images/b. Testing Set"
+  },
+  "deepdrid": {
+    "root": "D:/Dataset/federated_early_dr_data/DeepDRiD/regular_fundus_images",
+    "labels_primary": "D:/Dataset/federated_early_dr_data/DeepDRiD_eval/deepdrid_primary.csv",
+    "labels_setc": "D:/Dataset/federated_early_dr_data/DeepDRiD_eval/deepdrid_setc.csv"
+  }
+}

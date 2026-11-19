@@ -1,0 +1,149 @@
+# 연합학습 당뇨망막병증 등급 분류: 외부 기관 등급 경계 재보정
+
+AI융합데이터분석 개인 프로젝트 (박우진)
+
+여러 기관이 연합학습으로 함께 만든 당뇨망막병증(DR) 등급 분류 모델을 학습에 참여하지 않은 기관에 적용하면, 등급 순서는 대체로 맞아도 등급을 나누는 경계가 어긋날 수 있습니다. 이 저장소에서는 등급을 하나의 중증도 점수와 네 개의 경계로 나타내는 ordinal 모델을 연합학습으로 학습합니다. 새 기관에서는 모델은 그대로 두고 경계만 다시 맞춥니다. 방법 이름은 FedRuler(가칭)로 부릅니다.
+
+- 참여 기관(학습): APTOS 2019, DDR, Messidor-2
+- 외부 기관(평가만): IDRiD, DeepDRiD
+- Backbone: ConvNeXt-Base (ImageNet pretrained, 224×224)
+- 평가: 참여 기관별 stratified 5-fold, 외부 기관 전체에 대해 fold마다 평가
+
+## 방법 요약
+
+1. **한 줄 점수로 학습**: 모델은 이미지마다 중증도 점수 f(x) 하나를 냅니다. 등급 확률은 cumulative logit으로 계산합니다: P(y ≤ j | x, k) = σ(θ_j^(k) − f(x)).
+2. **경계는 기관별로**: 경계 θ^(k)는 각 기관이 자기 데이터로 학습하고 서버로 보내지 않습니다. 서버는 backbone과 점수 head만 FedAvg로 모읍니다.
+3. **새 기관에서 경계 재보정**: 새 기관 이미지 약 50장에 등급을 매겨 등급 비율 π̂을 구합니다(각 등급 개수에 0.5를 더해 정규화). 그 비율대로 새 기관 전체 이미지의 점수 분위수에 경계를 다시 놓습니다: θ̂_j = Q_f(π̂_0 + … + π̂_j). 모델은 다시 학습하지 않습니다.
+
+> 연구계획 발표 때는 3단계를 레이블 없이(EM으로 등급 비율 추정) 할 계획이었습니다. 그런데 fold 1 파일럿에서 EM 추정 비율이 한 등급으로 쏠려 성능이 오히려 떨어졌습니다. 그래서 50장 레이블 방식으로 바꿨습니다. 레이블 없는 EM은 실패 사례로 결과에 함께 남겨 두었습니다. 자세한 내용은 보고서 4.4절에 있습니다.
+
+## 주요 결과
+
+외부 기관 QWK, 5-fold 평균 ± 표준편차. 50장 레이블 방식은 무작위 추출 200번의 평균이고, 레이블에 쓴 50장은 평가에서 뺐습니다.
+
+| 방법 | IDRiD | DeepDRiD |
+|---|---|---|
+| Centralized (CE) | 0.676 ± 0.068 | 0.596 ± 0.033 |
+| FedAvg (CE) | 0.660 ± 0.033 | 0.669 ± 0.071 |
+| FedProx (CE) | 0.681 ± 0.010 | 0.705 ± 0.040 |
+| FedAvg + 50장 label shift 보정 | 0.671 ± 0.029 | 0.689 ± 0.073 |
+| A: ordinal, 공유 경계 | 0.679 ± 0.020 | 0.647 ± 0.038 |
+| B: ordinal, 기관별 경계 | 0.698 ± 0.025 | 0.662 ± 0.068 |
+| C: A + 50장 재보정 | 0.813 ± 0.014 | 0.771 ± 0.021 |
+| **D: B + 50장 재보정 (FedRuler)** | **0.812 ± 0.014** | **0.784 ± 0.014** |
+| E: B + 실제 등급 비율 (상한) | 0.826 ± 0.017 | 0.807 ± 0.018 |
+| B + 레이블 없는 EM (실패) | 0.360 ± 0.051 | 0.296 ± 0.141 |
+
+- 성능이 오른 이유는 대부분 점수 하나로 학습한 것과 새 기관에서 경계를 다시 맞춘 것으로 보입니다. CE 모델에 같은 50장을 써도 거의 오르지 않았습니다.
+- 기관별 경계(D)와 공유 경계(C)는 재보정 이후 유의한 차이가 없었습니다(paired t-test, IDRiD p = 0.89, DeepDRiD p = 0.32).
+- 전체 표는 [results/summary_table.csv](results/summary_table.csv), Holm 보정 paired t-test는 [results/paired_tests_qwk.csv](results/paired_tests_qwk.csv)에 있습니다. 그림은 [figures/](figures/)에 있습니다.
+
+## 폴더 구조
+
+```
+configs/
+  experiment.yaml        실험 설정 (기관, fold, 학습 hyperparameter, 비교 방법, 재보정 설정)
+  data_paths.json        데이터셋 위치 (자기 환경에 맞게 수정)
+data_download/           데이터 다운로드 코드와 안내
+src/fedruler/
+  data.py                manifest 읽기, 기관별 5-fold, GPU augmentation
+  model.py               backbone + head, 경계(cutpoints), cumulative logit
+  federated.py           연합학습 (FedAvg, FedProx, FedAdagrad/Adam/Yogi, centralized, ordinal)
+  metrics.py             QWK 등 지표, EM 비율 추정, 분위수 경계
+  posthoc.py             외부 기관 평가 (raw, EM, 50장 재보정, oracle)
+scripts/                 실행 스크립트 01~09 (아래 실행 순서)
+results/                 fold별 summary.json, history.csv, 외부 기관 모델 출력(outputs_*.npz), 요약표
+figures/                 보고서 그림
+report/                  결과보고서
+presentation/            연구계획 발표 자료
+outputs/dataset_audit/   데이터셋 점검 결과, manifest, 데이터 그림
+```
+
+모델 가중치(`best.pth`)와 이미지 캐시는 용량 때문에 git에 넣지 않았습니다(아래 [모델 가중치](#모델-가중치) 참고).
+
+## 환경
+
+- Python 3.14, PyTorch 2.11 (CUDA 12.8), timm 1.0.26
+- GPU: RTX 5070 Ti 16GB. 5-fold 전체 학습에 약 16시간 걸렸습니다.
+- RAM: 이미지 캐시(약 3GB)를 메모리에 올려 학습합니다.
+
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+```
+
+## 데이터 준비
+
+데이터셋은 각자 라이선스가 있어 이 저장소에 포함하지 않았습니다. 받는 방법은 [data_download/README.md](data_download/README.md)에 정리했습니다.
+
+```bash
+python data_download/download_data.py aptos      # Kaggle API 필요
+python data_download/download_data.py ddr
+python data_download/download_data.py messidor2  # 이미지는 ADCIS 신청 필요, 레이블만 자동
+python data_download/download_data.py idrid      # IEEE DataPort 수동 다운로드 절차 출력
+python data_download/download_data.py deepdrid
+```
+
+받은 뒤 `configs/data_paths.json`의 경로를 자기 환경에 맞게 고칩니다.
+
+## 실행 순서
+
+| 순서 | 명령 | 내용 |
+|---|---|---|
+| 1 | `python scripts/01_build_manifest_and_audit.py` | 이미지 목록(manifest) 생성, 전체 이미지 디코딩 확인 |
+| 2 | `python scripts/02_dataset_figures.py` | 데이터셋 분포/샘플 그림 |
+| 3 | `python scripts/03_cache_images.py` | 224×224 PNG 캐시 생성 |
+| 4 | `python scripts/04_backbone_selection.py` | backbone 12종 비교 (centralized, 참여 기관 validation) |
+| 5 | `python scripts/05_federated_cv.py --methods fedruler ordinal_shared fedavg centralized fedprox fedadagrad fedadam fedyogi` | 5-fold 학습 + 외부 기관 출력 저장 |
+| 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 외부 기관 재보정 다시 계산 (GPU 불필요) |
+| 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) |
+| 8 | `python scripts/08_make_figures.py` | 보고서 그림 |
+
+- 5번이 가장 오래 걸립니다(RTX 5070 Ti에서 8개 방법 × 5-fold에 약 16시간). 끝난 fold는 건너뛰므로 중간에 멈춰도 다시 실행하면 이어서 돌아갑니다.
+- 5번도 끝날 때 외부 기관 평가를 함께 계산합니다. 6번(`07_recompute_posthoc.py`)은 `configs/experiment.yaml`의 재보정 설정(레이블 수, 반복 횟수 등)을 바꿨을 때 저장된 출력 `results/*/fold_*/outputs_*.npz`로 다시 계산하는 단계입니다. GPU가 필요 없습니다.
+- 6~8번은 저장된 출력과 summary만 쓰므로, 학습 없이 이 저장소만으로 결과표와 그림을 다시 만들 수 있습니다. 단, 그림 1(등급 분포)은 manifest와 이미지 캐시가 필요합니다.
+- 스크립트 번호는 만든 순서라서, 06과 07은 실행 순서와 번호가 반대입니다.
+- 빠른 동작 확인: `python scripts/05_federated_cv.py --methods fedavg --smoke` (2 round, 기관당 256장, `results_smoke/`에 저장)
+
+## Inference (새 기관 이미지 등급 예측)
+
+`scripts/09_inference.py`는 학습된 checkpoint 하나로 이미지 폴더의 등급을 예측합니다. 전처리는 학습과 같습니다(RGB, 224×224 bilinear resize, ImageNet 정규화).
+
+```bash
+# 1) 학습 때 경계 그대로 사용
+python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth --images path/to/new_site_images --out predictions.csv
+
+# 2) 새 기관 이미지 약 50장의 등급으로 경계 재보정 (FedRuler 3단계)
+python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth --images path/to/new_site_images \
+    --calib labelled_50.csv --out predictions.csv
+
+# 3) 정답이 있으면 재보정에 쓰지 않은 이미지로 성능까지 출력
+python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth --images path/to/new_site_images \
+    --calib labelled_50.csv --labels all_labels.csv --out predictions.csv
+```
+
+- `--images`: 이미지 폴더(하위 폴더 포함), 이미지 한 장, 또는 이미지 경로 열이 있는 CSV
+- `--calib`, `--labels`: `image`와 `grade` 열이 있는 CSV. `Image name`, `Retinopathy grade`(IDRiD), `id_code`, `diagnosis`(APTOS) 같은 원래 열 이름도 읽습니다. 경로로 적으면 경로로, 파일 이름만 적으면 확장자를 뺀 이름으로 이미지를 찾습니다. IDRiD처럼 폴더마다 같은 파일 이름이 있으면 경로로 적어야 합니다.
+- `--prior p0 p1 p2 p3 p4`: 등급 비율을 이미 알면 `--calib` 대신 쓸 수 있습니다.
+- 재보정 경계는 입력한 이미지 전체의 점수 분위수로 정하므로, 새 기관 이미지를 한 번에 넣는 것이 좋습니다.
+- 출력 CSV 열: `image`, `score`(ordinal 모델), `grade_raw`(학습 때 경계), `p0`~`p4`, `grade`(최종 등급), `used_for_calib`
+- CE 모델(FedAvg 등) checkpoint도 같은 명령으로 돌아갑니다. 이때 `--calib`은 확률에 π̂/학습 비율을 곱하는 label shift 보정이 됩니다.
+
+확인 결과: IDRiD 516장에 fedruler fold 1 checkpoint를 돌리면 점수가 학습 때 저장한 출력과 거의 같았습니다(최대 차이 0.004, mixed precision 때문). 같은 50장으로 재보정한 QWK도 `07_recompute_posthoc.py`의 계산과 일치했습니다.
+
+## 모델 가중치
+
+checkpoint는 `results/<method>/fold_<k>/best.pth`에 저장되며 하나에 약 350MB입니다. 키는 `net`(state dict), `model`, `loss`, `train_prior`이고, ordinal 모델은 `theta_mean`, `theta_site`가 더 있습니다. GitHub 파일 크기 제한 때문에 저장소에는 넣지 않았습니다. FedRuler(D) 5개 fold의 checkpoint는 [Releases](../../releases)의 `weights-v1`에 `fedruler_fold1.pth` ~ `fedruler_fold5.pth`로 올려 두었습니다.
+
+```bash
+gh release download weights-v1 -R HenryPark62/dr-federated-recalibration -D weights
+python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/to/new_site_images --out predictions.csv
+```
+
+`07_recompute_posthoc.py`와 `08_make_figures.py`는 checkpoint 대신 fold 폴더의 `posthoc_meta.json`을 읽으므로 가중치 없이 돌아갑니다. 다른 방법(FedAvg 등)의 checkpoint는 `05_federated_cv.py`로 다시 학습해야 합니다.
+
+## 참고
+
+- 결과보고서 초안: [report/결과보고서_초안.md](report/결과보고서_초안.md)
+- 사용한 데이터셋과 비교 방법의 출처는 보고서 참고문헌에 정리했습니다.
+- 각 데이터셋은 원래 배포처의 라이선스를 따릅니다. 이 저장소는 이미지를 재배포하지 않습니다.

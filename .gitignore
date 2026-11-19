@@ -1,0 +1,26 @@
+# data and caches (rebuilt by scripts/01 and scripts/03)
+cache/
+*.npy
+
+# model weights (350 MB each; distributed separately, see README)
+*.pth
+*.pt
+
+# pilot / smoke runs, logs, recordings
+results_pilot/
+results_smoke/
+logs/
+*.mp4
+
+# local backups and Python junk
+*.bak
+__pycache__/
+*.pyc
+.venv/
+predictions.csv
+
+# dataset images and labels are not redistributed (dataset licenses); rebuilt by scripts/01-02
+outputs/dataset_audit/manifest*.csv
+outputs/dataset_audit/sample_grid.png
+outputs/dataset_audit/grade_*.png
+outputs/dataset_audit/thumb_*.png

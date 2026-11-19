@@ -1,0 +1,64 @@
+# Federated DR grading experiment config (class project).
+seed: 42
+manifest: outputs/dataset_audit/manifest.csv
+cache_dir: cache/img224          # built by scripts/03_cache_images.py (224x224 PNG, bilinear)
+results_dir: results
+
+clients: [APTOS2019, DDR, Messidor-2]
+unseen: IDRiD
+extra_unseen: DeepDRiD           # optional second external set (evaluation only)
+
+cv:
+  n_splits: 5
+
+model:
+  name: convnext_base            # timm name; replaced by the backbone-selection winner if different
+  pretrained: true
+
+training:
+  batch_size: 16
+  lr: 1.0e-4
+  weight_decay: 0.01
+  num_workers: 4
+  rounds: 100
+  local_epochs: 1
+  patience: 10                   # on pooled participating-site validation QWK
+
+methods:
+  centralized: {loss: ce}
+  fedavg:      {loss: ce}
+  fedprox:     {loss: ce, mu: 0.01}
+  fedadagrad:  {loss: ce, server: {lr: 0.01, beta1: 0.0, tau: 0.001}}
+  fedadam:     {loss: ce, server: {lr: 0.01, beta1: 0.9, beta2: 0.99, tau: 0.001}}
+  fedyogi:     {loss: ce, server: {lr: 0.01, beta1: 0.9, beta2: 0.99, tau: 0.001}}
+  ordinal_shared: {loss: ordinal, cutpoints: shared}   # ablation A (C = A + recalibration)
+  fedruler:       {loss: ordinal, cutpoints: site}     # ablation B (D = B + recalibration, E = oracle)
+
+backbone_selection:
+  batch_size: 32
+  epochs: 100
+  patience: 10
+  val_ratio: 0.2
+  models:
+    - convnext_tiny
+    - convnext_small
+    - convnext_base
+    - resnext50_32x4d
+    - resnext101_32x8d
+    - resnext101_64x4d
+    - regnetx_032
+    - regnety_016
+    - regnety_032
+    - resnet50
+    - swin_tiny_patch4_window7_224
+    - deit_small_patch16_224
+
+# Recalibration at an unseen site (post-hoc, from saved model outputs; scripts/07_recompute_posthoc.py).
+# A few labelled images at the new site give the grade prior; cutpoints are then set at the score quantiles
+# of all (unlabelled) new-site images. Metrics are on the remaining images, averaged over random draws.
+# The same draws are used for every method and fold (paired). Label-free EM (Saerens 2002) is kept as 'em'.
+posthoc:
+  few_label_n: [20, 50, 100]
+  main_n: 50
+  repeats: 200
+  prior_smoothing: 0.5           # add-0.5 to each grade count before normalising
