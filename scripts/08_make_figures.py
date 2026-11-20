@@ -3,7 +3,7 @@
 Writes figures/fig*.png:
   fig1_grade_distribution   grade mix of every dataset (participating and external sites)
   fig2_main_qwk             external-site QWK of every method (five-fold mean +- SD)
-  fig3_same_labels          raw -> +50 labelled new-site images, per model (only the ordinal models gain)
+  fig3_same_labels          per model: no recal., 50-label label-shift reweighting, 50-label quantile cutpoints
   fig4_label_curve          QWK vs number of labelled new-site images
   fig5_cutpoints            learned site cutpoints vs the cutpoints the external sites need (fold 1)
   fig6_prior_estimate       true grade mix vs label-free EM estimate vs 50-label estimate (IDRiD, fold 1)
@@ -103,80 +103,111 @@ def fig1(df, cfg, out):
 
 
 def fig2(tab, out):
-    keep = {"fedruler/fewlabel_n50": "FedRuler (D, 50 labels)", "ordinal_shared/fewlabel_n50": "C: shared cutpoints + 50 labels",
-            "fedruler/raw": "B: site cutpoints, no recal.", "ordinal_shared/raw": "A: shared cutpoints, no recal.",
+    keep = {"fedruler/fewlabel_n50": "FedRuler (D)", "ordinal_shared/fewlabel_n50": "C: ordinal, shared cutpoints",
+            "fedavg/score_fewlabel_n50": "FedAvg (expected grade)", "fedprox/score_fewlabel_n50": "FedProx (expected grade)",
+            "centralized/score_fewlabel_n50": "Centralized (expected grade)",
+            "fedavg/fewlabel_n50": "FedAvg + label shift, 50 labels", "fedavg/em": "FedAvg + label shift, EM",
+            "fedruler/raw": "B: site cutpoints", "ordinal_shared/raw": "A: shared cutpoints",
             "centralized/raw": "Centralized", "fedavg/raw": "FedAvg", "fedprox/raw": "FedProx",
-            "fedadagrad/raw": "FedAdagrad", "fedadam/raw": "FedAdam", "fedyogi/raw": "FedYogi",
-            "fedavg/fewlabel_n50": "FedAvg + label shift (50 labels)", "fedavg/em": "FedAvg + label shift (EM)"}
+            "fedadagrad/raw": "FedAdagrad", "fedadam/raw": "FedAdam", "fedyogi/raw": "FedYogi"}
     order = list(keep)
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.9), sharey=True)
+    groups = [("50-label quantile recalibration", order[:5]), ("Probability reweighting", order[5:7]),
+              ("No recalibration", order[7:])]
+    rows = []  # (y position, variant or None for a group header, label)
+    for name, vs in groups:
+        rows.append((len(rows), None, name))
+        for v in vs:
+            rows.append((len(rows), v, keep[v]))
+    fig, axes = plt.subplots(1, 2, figsize=(8.6, 5.3), sharey=True)
     for ax, ext in zip(axes, EXTERNAL):
         t = tab[tab["external"] == ext].set_index("variant")
         orc = t.loc["fedruler/oracle", "qwk_mean"]
         ax.axvline(orc, color=INK2, linestyle=(0, (3, 2)), linewidth=1)
-        ax.text(orc - 0.004, -0.9, f"oracle {orc:.3f}", ha="right", va="center", fontsize=7.5, color=INK2)
-        for i, v in enumerate(order):
+        ax.text(orc - 0.004, -1.0, f"oracle {orc:.3f}", ha="right", va="center", fontsize=7.5, color=INK2)
+        for i, v, _ in rows:
+            if v is None:
+                if i:
+                    ax.axhline(i - 0.5, color=GRID, linewidth=0.8)
+                continue
             m, s = t.loc[v, "qwk_mean"], t.loc[v, "qwk_std"]
-            ours = v in ("fedruler/fewlabel_n50", "ordinal_shared/fewlabel_n50")
-            c = BLUE if ours else INK2
+            recal = v in order[:5]
+            c = BLUE if recal else INK2
             ax.errorbar(m, i, xerr=s, fmt="o", color=c, ecolor=c, elinewidth=1.2, capsize=2.5, markersize=5.5,
-                         markeredgecolor=SURFACE, markeredgewidth=1)
-            ax.text(m + s + 0.006, i, f"{m:.3f}", va="center", fontsize=7.5, color=INK if ours else INK2,
+                        markeredgecolor=SURFACE, markeredgewidth=1)
+            ax.text(m + s + 0.006, i, f"{m:.3f}", va="center", fontsize=7.5, color=INK if recal else INK2,
                     fontweight="bold" if v == "fedruler/fewlabel_n50" else "normal")
         ax.set_title(ext, loc="left")
-        ax.set_xlim(0.55, 0.88)
+        ax.set_xlim(0.55, 0.9)
         ax.set_xlabel("QWK (five-fold mean ± SD)")
         ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(range(len(order)), [keep[v] for v in order])
+    axes[0].set_yticks([i for i, _, _ in rows], [lab for _, _, lab in rows])
+    for (i, v, _), tl in zip(rows, axes[0].get_yticklabels()):
+        if v is None:
+            tl.set_fontweight("bold")
+            tl.set_color(INK)
+    for a in axes:
+        a.tick_params(axis="y", length=0)
     axes[0].invert_yaxis()
-    axes[0].set_ylim(len(order) - 0.4, -1.3)
+    axes[0].set_ylim(len(rows) - 0.4, -1.5)
     save(fig, out, "fig2_main_qwk")
 
 
 def fig3(tab, out):
+    """Per model: no recalibration, label-shift reweighting (CE only), quantile cutpoints on the 1-D score."""
     models = ["fedruler", "ordinal_shared", "fedavg", "fedprox", "centralized", "fedadam", "fedyogi", "fedadagrad"]
-    fig, axes = plt.subplots(1, 2, figsize=(8.0, 3.6), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.7), sharey=True)
     for ax, ext in zip(axes, EXTERNAL):
         t = tab[tab["external"] == ext].set_index("variant")
-        for m in models[::-1]:  # draw grey first, blue on top
-            a, b = t.loc[f"{m}/raw", "qwk_mean"], t.loc[f"{m}/fewlabel_n50", "qwk_mean"]
-            ordinal = m in ("fedruler", "ordinal_shared")
-            c = BLUE if ordinal else MUTED
-            ax.plot([0, 1], [a, b], color=c, linewidth=2 if ordinal else 1.2, marker="o", markersize=5,
-                    markeredgecolor=SURFACE, zorder=3 if ordinal else 2)
-        end_labels(ax, [(t.loc[f"{m}/fewlabel_n50", "qwk_mean"], NAMES[m],
-                         INK if m in ("fedruler", "ordinal_shared") else INK2) for m in models], 1.0, 0.0105, 1.12)
-        ax.set_xticks([0, 1], ["No recalibration", "+ 50 labelled\nnew-site images"])
-        ax.set_xlim(-0.15, 1.75)
+        for i, m in enumerate(models):
+            ce = m not in ("fedruler", "ordinal_shared")
+            raw = t.loc[f"{m}/raw", "qwk_mean"]
+            q = t.loc[f"{m}/{'score_' if ce else ''}fewlabel_n50", "qwk_mean"]
+            ax.plot([raw, q], [i, i], color=GRID, linewidth=2.2, zorder=1)
+            ax.plot(raw, i, "o", color=MUTED, markersize=6, markeredgecolor=SURFACE, zorder=2)
+            if ce:
+                ax.plot(t.loc[f"{m}/fewlabel_n50", "qwk_mean"], i, "D", color=ORANGE, markersize=5.5,
+                        markeredgecolor=SURFACE, zorder=3)
+            ax.plot(q, i, "o", color=BLUE, markersize=6.5, markeredgecolor=SURFACE, zorder=4)
+            ax.text(q + 0.008, i, f"{q:.3f}", va="center", fontsize=7.5, color=INK)
         ax.set_title(ext, loc="left")
-        ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("QWK (five-fold mean)")
-    fig.text(0.01, -0.04, "Blue: ordinal models (one severity score + cutpoints). Grey: 5-class softmax models, "
-             "corrected with the same labels (label-shift reweighting).", fontsize=7.5, color=INK2)
+        ax.set_xlim(0.58, 0.86)
+        ax.set_xlabel("QWK (five-fold mean)")
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(models)), [NAMES[m] for m in models])
+    axes[0].invert_yaxis()
+    handles = [plt.Line2D([], [], marker="o", linestyle="", color=MUTED, markersize=6),
+               plt.Line2D([], [], marker="D", linestyle="", color=ORANGE, markersize=5.5),
+               plt.Line2D([], [], marker="o", linestyle="", color=BLUE, markersize=6.5)]
+    fig.legend(handles, ["No recalibration", "50 labels: label-shift reweighting (softmax models)",
+                         "50 labels: quantile cutpoints on the 1-D score"], ncol=3, loc="lower center",
+               bbox_to_anchor=(0.55, 0.98), fontsize=7.5, handletextpad=0.3, columnspacing=1.2)
+    fig.text(0.01, -0.04, "1-D score: the ordinal severity score, or the expected grade sum_j j*p_j of a softmax model. "
+             "Same 50 images for every model.", fontsize=7.5, color=INK2)
     save(fig, out, "fig3_same_labels")
 
 
 def fig4(allf, tab, out):
-    series = [("fedprox", YELLOW), ("fedavg", AQUA), ("ordinal_shared", ORANGE), ("fedruler", BLUE)]
+    series = [("fedavg", "fewlabel", YELLOW, "FedAvg + label shift"), ("fedavg", "score_fewlabel", AQUA, "FedAvg + quantile"),
+              ("ordinal_shared", "fewlabel", ORANGE, "Ordinal (shared) + quantile"), ("fedruler", "fewlabel", BLUE, "FedRuler + quantile")]
     ns = [0, 20, 50, 100]
-    fig, axes = plt.subplots(1, 2, figsize=(8.0, 3.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.4), sharey=True, gridspec_kw={"wspace": 0.08})
     for ax, ext in zip(axes, EXTERNAL):
         d = allf[allf["external"] == ext]
         ends = []
-        for m, c in series:
-            vs = [f"{m}/raw"] + [f"{m}/fewlabel_n{n}" for n in ns[1:]]
+        for m, kind, c, name in series:
+            vs = [f"{m}/raw"] + [f"{m}/{kind}_n{n}" for n in ns[1:]]
             g = [d.loc[d["variant"] == v, "qwk"] for v in vs]
             mu, sd = np.array([x.mean() for x in g]), np.array([x.std(ddof=1) for x in g])
-            ax.fill_between(ns, mu - sd, mu + sd, color=c, alpha=0.12, linewidth=0)
+            ax.fill_between(ns, mu - sd, mu + sd, color=c, alpha=0.10, linewidth=0)
             ax.plot(ns, mu, color=c, linewidth=2, marker="o", markersize=5, markeredgecolor=SURFACE)
-            ends.append((mu[-1], NAMES[m].replace(", shared cutpoints", " (shared)"), INK2))
+            ends.append((mu[-1], name, INK2))
         orc = tab[(tab["external"] == ext) & (tab["variant"] == "fedruler/oracle")]["qwk_mean"].item()
         end_labels(ax, ends, 100, 0.013, 108, ymax=orc - 0.009)
         orc = tab[(tab["external"] == ext) & (tab["variant"] == "fedruler/oracle")]["qwk_mean"].item()
         ax.axhline(orc, color=INK2, linestyle=(0, (3, 2)), linewidth=1)
         ax.text(0, orc + 0.006, "FedRuler, true grade mix (oracle)", fontsize=7.5, color=INK2)
         ax.set_xticks(ns, ["0\n(no recal.)", "20", "50", "100"])
-        ax.set_xlim(-5, 150)
+        ax.set_xlim(-5, 185)
         ax.set_xlabel("Labelled new-site images")
         ax.set_title(ext, loc="left")
     axes[0].set_ylabel("QWK (five-fold mean ± SD)")

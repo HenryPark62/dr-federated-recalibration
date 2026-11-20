@@ -6,7 +6,8 @@ the score exceeds. CE models (fedavg, fedprox, ...) output 5 logits.
 Cutpoints / priors used, in order of preference:
   --calib labels.csv   a few labelled images from the same site (about 50) -> grade prior (+0.5 per grade)
                        ordinal: cutpoints at the score quantiles of ALL input images
-                       CE:      label-shift correction probs * prior / train_prior
+                       CE:      expected grade sum_j j*p_j as the score, same quantile cutpoints (default),
+                                or --ce-mode shift: label-shift correction probs * prior / train_prior
   --prior p0 .. p4     the same, with a known grade prior instead of labelled images
   (none)               cutpoints carried over from training (theta_mean) / plain argmax
 
@@ -101,6 +102,8 @@ def main():
     ap.add_argument("--calib", help="CSV of a few labelled images from this site (sets the grade prior)")
     ap.add_argument("--prior", type=float, nargs=5, help="known grade prior p0..p4 instead of --calib")
     ap.add_argument("--smoothing", type=float, default=0.5, help="added to each grade count of --calib")
+    ap.add_argument("--ce-mode", choices=["quantile", "shift"], default="quantile",
+                    help="CE models with --calib/--prior: quantile cutpoints on the expected grade, or label-shift reweighting")
     ap.add_argument("--labels", help="CSV with true grades; prints metrics on images not in --calib")
     ap.add_argument("--out", default="predictions.csv")
     ap.add_argument("--size", type=int, default=224)
@@ -151,13 +154,20 @@ def main():
     res = pd.DataFrame({"image": paths})
     if ck["loss"] == "ce":
         probs = torch.softmax(torch.as_tensor(out), 1).numpy()
+        score = probs @ np.arange(5)
+        res["score"] = score  # expected grade
         res["grade_raw"] = probs.argmax(1)
-        if prior is not None:
+        res["grade"] = res["grade_raw"]
+        if prior is not None and a.ce_mode == "shift":
             adj = probs * (prior / np.asarray(ck["train_prior"]))[None, :]
             probs = adj / adj.sum(1, keepdims=True)
+            res["grade"] = probs.argmax(1)
+        elif prior is not None:
+            theta = quantile_cutpoints(score, prior)
+            print(f"cutpoints on the expected grade: {np.round(theta, 3).tolist()}  (recalibrated)")
+            res["grade"] = predict_with_cutpoints(score, theta)
         for j in range(5):
             res[f"p{j}"] = probs[:, j]
-        res["grade"] = probs.argmax(1)
     else:
         theta_raw = np.asarray(ck["theta_mean"])
         theta = quantile_cutpoints(out, prior) if prior is not None else theta_raw

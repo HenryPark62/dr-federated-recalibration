@@ -3,7 +3,8 @@ plus fold-wise paired two-sided t-tests of each comparator against FedRuler (D =
 Holm-corrected. Run scripts/07_recompute_posthoc.py first.
 
 Variants: <method>/raw for every model; <method>/em = label-free EM prior; <method>/fewlabel_n<N> = prior from N labelled
-new-site images (CE: label-shift correction, ordinal: quantile cutpoints).
+new-site images (CE: label-shift correction, ordinal: quantile cutpoints); <method>/score_fewlabel_n<N> = CE expected
+grade with the same quantile cutpoints (control). Ranking quality (Spearman, referable-DR AUC) goes to ranking_table.csv.
 ordinal_shared/raw = A, fedruler/raw = B, ordinal_shared/fewlabel_n50 = C, fedruler/fewlabel_n50 = D, fedruler/oracle = E.
 Usage: python scripts/06_summarize.py [--results results]
 """
@@ -16,17 +17,20 @@ import pandas as pd
 from scipy.stats import ttest_rel
 
 ROOT = Path(__file__).resolve().parents[1]
-METRICS = ["qwk", "accuracy", "macro_f1", "weighted_f1"]
+METRICS = ["qwk", "accuracy", "macro_f1", "weighted_f1", "ref_sens", "ref_spec"]
 REF = "fedruler/fewlabel_n50"
 LABEL = {"ordinal_shared/raw": "A", "fedruler/raw": "B", "ordinal_shared/fewlabel_n50": "C", REF: "D (FedRuler)",
          "fedruler/oracle": "E (oracle)", "fedruler/em": "FedRuler + label-free EM",
          "ordinal_shared/em": "A + label-free EM", "fedavg/em": "FedAvg + label shift (EM)",
-         "fedavg/fewlabel_n50": "FedAvg + label shift (50 labels)"}
+         "fedavg/fewlabel_n50": "FedAvg + label shift (50 labels)",
+         "fedavg/score_fewlabel_n50": "FedAvg + quantile recal (50 labels)",
+         "fedprox/score_fewlabel_n50": "FedProx + quantile recal (50 labels)",
+         "centralized/score_fewlabel_n50": "Centralized + quantile recal (50 labels)"}
 
 
 def is_comparator(v):
     """Comparators for the paired tests: every raw model, every model with the same 50 labels, FedAvg + EM, A, B."""
-    return v != REF and (v.endswith("/raw") or v.endswith("/fewlabel_n50") or v in ("fedavg/em", "fedruler/em"))
+    return v != REF and (v.endswith("/raw") or v.endswith("fewlabel_n50") or v in ("fedavg/em", "fedruler/em"))
 
 
 def holm(p):
@@ -45,14 +49,16 @@ def main():
     ap.add_argument("--results", default="results")
     a = ap.parse_args()
     res = ROOT / a.results
-    rows = []
+    rows, ranks = [], []
     for f in sorted(res.glob("*/fold_*/summary.json")):
         s = json.loads(f.read_text(encoding="utf-8"))
         for ext, d in s["external"].items():
+            if "ranking" in d:
+                ranks.append({"method": s["method"], "external": ext, "fold": s["fold"], **d["ranking"]})
             for var, m in d.items():
                 if isinstance(m, dict) and "qwk" in m:
                     rows.append({"method": s["method"], "variant": f"{s['method']}/{var}", "external": ext, "fold": s["fold"],
-                                 "best_round": s["best_round"], "val_qwk": s["val"]["qwk"], **{k: m[k] for k in METRICS},
+                                 "best_round": s["best_round"], "val_qwk": s["val"]["qwk"], **{k: m.get(k) for k in METRICS},
                                  "prior_l1": m.get("prior_l1")})
     if not rows:
         print("no finished folds yet")
@@ -66,6 +72,10 @@ def main():
     tab = tab.reset_index()
     tab["label"] = tab["variant"].map(LABEL).fillna(tab["variant"].str.replace("/raw", ""))
     tab.to_csv(res / "summary_table.csv", index=False)
+    if ranks:
+        rk = pd.DataFrame(ranks).groupby(["external", "method"])[["spearman", "auc_referable"]].agg(["mean", "std"])
+        rk.columns = [f"{m}_{s}" for m, s in rk.columns]
+        rk.reset_index().to_csv(res / "ranking_table.csv", index=False)
 
     out = []
     ref = REF

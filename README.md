@@ -27,6 +27,7 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 | FedAvg (CE) | 0.660 ± 0.033 | 0.669 ± 0.071 |
 | FedProx (CE) | 0.681 ± 0.010 | 0.705 ± 0.040 |
 | FedAvg + 50장 label shift 보정 | 0.671 ± 0.029 | 0.689 ± 0.073 |
+| FedAvg + 50장 분위수 재보정 (대조군) | 0.806 ± 0.015 | 0.787 ± 0.026 |
 | A: ordinal, 공유 경계 | 0.679 ± 0.020 | 0.647 ± 0.038 |
 | B: ordinal, 기관별 경계 | 0.698 ± 0.025 | 0.662 ± 0.068 |
 | C: A + 50장 재보정 | 0.813 ± 0.014 | 0.771 ± 0.021 |
@@ -34,8 +35,10 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 | E: B + 실제 등급 비율 (상한) | 0.826 ± 0.017 | 0.807 ± 0.018 |
 | B + 레이블 없는 EM (실패) | 0.360 ± 0.051 | 0.296 ± 0.141 |
 
-- 성능이 오른 이유는 대부분 점수 하나로 학습한 것과 새 기관에서 경계를 다시 맞춘 것으로 보입니다. CE 모델에 같은 50장을 써도 거의 오르지 않았습니다.
-- 기관별 경계(D)와 공유 경계(C)는 재보정 이후 유의한 차이가 없었습니다(paired t-test, IDRiD p = 0.89, DeepDRiD p = 0.32).
+- 성능 향상은 **분위수 재보정 단계 자체**에서 나왔습니다. FedAvg의 기대 등급(Σ j·p_j)에 같은 50장 재보정을 해도 FedRuler와 차이가 없었습니다(IDRiD +0.006, DeepDRiD −0.003, 둘 다 p_holm = 1.0). 반면 같은 50장으로 예측 확률을 다시 가중하는 label shift 보정은 +0.00~0.03에 그쳤습니다.
+- ordinal 학습과 기관별 경계는 유의한 추가 효과가 없었습니다. D와 C(공유 경계)의 차이도 유의하지 않았습니다(IDRiD p = 0.89, DeepDRiD p = 0.32).
+- 재보정 후 의뢰가 필요한 DR(2등급 이상)의 민감도와 특이도는 IDRiD 0.91 / 0.84입니다. 재보정 전 FedAvg는 0.98 / 0.55였습니다.
+- bootstrap 95% 신뢰구간은 [results/bootstrap_ci.csv](results/bootstrap_ci.csv)와 [results/bootstrap_diff_ci.csv](results/bootstrap_diff_ci.csv), 점수의 순서 성능(Spearman, AUC)은 [results/ranking_table.csv](results/ranking_table.csv)에 있습니다.
 - 전체 표는 [results/summary_table.csv](results/summary_table.csv), Holm 보정 paired t-test는 [results/paired_tests_qwk.csv](results/paired_tests_qwk.csv)에 있습니다. 그림은 [figures/](figures/)에 있습니다.
 
 ## 폴더 구조
@@ -51,12 +54,12 @@ src/fedruler/
   federated.py           연합학습 (FedAvg, FedProx, FedAdagrad/Adam/Yogi, centralized, ordinal)
   metrics.py             QWK 등 지표, EM 비율 추정, 분위수 경계
   posthoc.py             외부 기관 평가 (raw, EM, 50장 재보정, oracle)
-scripts/                 실행 스크립트 01~09 (아래 실행 순서)
+scripts/                 실행 스크립트 01~11 (아래 실행 순서)
 results/                 fold별 summary.json, history.csv, 외부 기관 모델 출력(outputs_*.npz), 요약표
 figures/                 보고서 그림
-report/                  결과보고서
-presentation/            연구계획 발표 자료
-outputs/dataset_audit/   데이터셋 점검 결과, manifest, 데이터 그림
+report/                  결과보고서 (md, docx, docx 변환 스크립트)
+presentation/            연구계획 발표 자료, 최종 발표 자료(최종발표_박우진.pptx)와 대본
+outputs/dataset_audit/   데이터셋 점검 결과 (이미지 샘플과 manifest는 라이선스 때문에 제외)
 ```
 
 모델 가중치(`best.pth`)와 이미지 캐시는 용량 때문에 git에 넣지 않았습니다(아래 [모델 가중치](#모델-가중치) 참고).
@@ -98,10 +101,11 @@ python data_download/download_data.py deepdrid
 | 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 외부 기관 재보정 다시 계산 (GPU 불필요) |
 | 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) |
 | 8 | `python scripts/08_make_figures.py` | 보고서 그림 |
+| 9 | `python scripts/10_bootstrap_ci.py` | bootstrap 95% 신뢰구간 (GPU 불필요, 약 20초) |
 
 - 5번이 가장 오래 걸립니다(RTX 5070 Ti에서 8개 방법 × 5-fold에 약 16시간). 끝난 fold는 건너뛰므로 중간에 멈춰도 다시 실행하면 이어서 돌아갑니다.
 - 5번도 끝날 때 외부 기관 평가를 함께 계산합니다. 6번(`07_recompute_posthoc.py`)은 `configs/experiment.yaml`의 재보정 설정(레이블 수, 반복 횟수 등)을 바꿨을 때 저장된 출력 `results/*/fold_*/outputs_*.npz`로 다시 계산하는 단계입니다. GPU가 필요 없습니다.
-- 6~8번은 저장된 출력과 summary만 쓰므로, 학습 없이 이 저장소만으로 결과표와 그림을 다시 만들 수 있습니다. 단, 그림 1(등급 분포)은 manifest와 이미지 캐시가 필요합니다.
+- 6~9번은 저장된 출력과 summary만 쓰므로, 학습 없이 이 저장소만으로 결과표와 그림을 다시 만들 수 있습니다. 단, 그림 1(등급 분포)은 manifest와 이미지 캐시가 필요합니다.
 - 스크립트 번호는 만든 순서라서, 06과 07은 실행 순서와 번호가 반대입니다.
 - 빠른 동작 확인: `python scripts/05_federated_cv.py --methods fedavg --smoke` (2 round, 기관당 256장, `results_smoke/`에 저장)
 
@@ -126,8 +130,8 @@ python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth --images 
 - `--calib`, `--labels`: `image`와 `grade` 열이 있는 CSV. `Image name`, `Retinopathy grade`(IDRiD), `id_code`, `diagnosis`(APTOS) 같은 원래 열 이름도 읽습니다. 경로로 적으면 경로로, 파일 이름만 적으면 확장자를 뺀 이름으로 이미지를 찾습니다. IDRiD처럼 폴더마다 같은 파일 이름이 있으면 경로로 적어야 합니다.
 - `--prior p0 p1 p2 p3 p4`: 등급 비율을 이미 알면 `--calib` 대신 쓸 수 있습니다.
 - 재보정 경계는 입력한 이미지 전체의 점수 분위수로 정하므로, 새 기관 이미지를 한 번에 넣는 것이 좋습니다.
-- 출력 CSV 열: `image`, `score`(ordinal 모델), `grade_raw`(학습 때 경계), `p0`~`p4`, `grade`(최종 등급), `used_for_calib`
-- CE 모델(FedAvg 등) checkpoint도 같은 명령으로 돌아갑니다. 이때 `--calib`은 확률에 π̂/학습 비율을 곱하는 label shift 보정이 됩니다.
+- 출력 CSV 열: `image`, `score`(ordinal 점수, CE 모델은 기대 등급), `grade_raw`(학습 때 경계), `p0`~`p4`, `grade`(최종 등급), `used_for_calib`
+- CE 모델(FedAvg 등) checkpoint도 같은 명령으로 돌아갑니다. 기본은 기대 등급 Σ j·p_j를 점수로 보고 같은 분위수 재보정을 합니다(보고서 6.3절의 대조군과 같은 방식). `--ce-mode shift`를 주면 확률에 π̂/학습 비율을 곱하는 label shift 보정을 합니다.
 
 확인 결과: IDRiD 516장에 fedruler fold 1 checkpoint를 돌리면 점수가 학습 때 저장한 출력과 거의 같았습니다(최대 차이 0.004, mixed precision 때문). 같은 50장으로 재보정한 QWK도 `07_recompute_posthoc.py`의 계산과 일치했습니다.
 
@@ -144,6 +148,8 @@ python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/t
 
 ## 참고
 
-- 결과보고서 초안: [report/결과보고서_초안.md](report/결과보고서_초안.md)
+- 결과보고서 초안: [report/결과보고서_초안.md](report/결과보고서_초안.md), Word 파일은 `python report/build_docx.py`로 다시 만들 수 있습니다.
+- 최종 발표 자료: [presentation/최종발표_박우진.pptx](presentation/최종발표_박우진.pptx), 대본 [presentation/최종발표대본.md](presentation/최종발표대본.md). 연구계획 발표 자료의 XML을 고쳐 만들며, `python presentation/src/build_final_deck.py`로 다시 만들 수 있습니다.
+- 제출용 ZIP: `python scripts/11_make_submission_zip.py --weights fold1` (보고서, 코드, 결과, FedRuler fold 1 가중치 포함, 약 340MB). `--weights all`이면 5개 fold 가중치를 모두 넣습니다.
 - 사용한 데이터셋과 비교 방법의 출처는 보고서 참고문헌에 정리했습니다.
 - 각 데이터셋은 원래 배포처의 라이선스를 따릅니다. 이 저장소는 이미지를 재배포하지 않습니다.

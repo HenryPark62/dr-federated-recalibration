@@ -4,14 +4,20 @@ Every variant is computed from the raw model outputs, so it can be redone withou
 (scripts/07_recompute_posthoc.py reads the saved outputs_<site>.npz).
 
 CE models:
-  raw            argmax of the softmax
-  em             label-shift correction with a label-free Saerens EM prior
-  fewlabel_n<N>  label-shift correction with the prior from N labelled new-site images
+  raw                  argmax of the softmax
+  em                   label-shift correction with a label-free Saerens EM prior
+  fewlabel_n<N>        label-shift correction with the prior from N labelled new-site images
+  score_fewlabel_n<N>  expected grade sum_j j*p_j used as a 1-D score, then the same quantile cutpoints as the
+                       ordinal models (control: is the gain from ordinal training or from the recalibration step?)
+  score_oracle         expected grade with the true prior (upper bound)
 Ordinal models:
   raw            cutpoints carried over from training (shared, or the size-weighted mean of the site cutpoints)
   em             label-free EM prior -> cutpoints at the score quantiles
   fewlabel_n<N>  prior from N labelled new-site images -> cutpoints at the score quantiles of all new-site images
   oracle         true prior -> score quantiles (upper bound, uses every label)
+
+res["ranking"] holds threshold-free ranking quality of the 1-D score (ordinal f, or the CE expected grade):
+Spearman with the grade and AUC for referable DR (grade >= 2).
 
 Few-label variants are scored on the images not drawn for labelling and averaged over `repeats` random draws.
 The draws depend only on (seed, site, N), so every method and fold sees the same labelled images.
@@ -22,10 +28,10 @@ import numpy as np
 import torch
 
 from .data import Split, class_prior
-from .metrics import em_prior, grade_metrics, predict_with_cutpoints, quantile_cutpoints, spearman
+from .metrics import em_prior, grade_metrics, predict_with_cutpoints, quantile_cutpoints, referable_auc, spearman
 from .model import class_probs
 
-SCALARS = ("qwk", "accuracy", "macro_f1", "weighted_f1", "macro_recall")
+SCALARS = ("qwk", "accuracy", "macro_f1", "weighted_f1", "macro_recall", "ref_sens", "ref_spec")
 DEFAULT_POSTHOC = {"few_label_n": [20, 50, 100], "main_n": 50, "repeats": 200, "prior_smoothing": 0.5}
 
 
@@ -79,6 +85,10 @@ def external_variants(out, y, ck, site, seed, pcfg=None):
         def predict(idx_lab, rest):
             pr = labelled_prior(y[idx_lab], pcfg["prior_smoothing"])
             return (probs[rest] * (pr / prior_src)[None, :]).argmax(1)
+
+        f = probs @ np.arange(probs.shape[1], dtype=np.float64)  # expected grade as a 1-D score
+        res["score_oracle"] = grade_metrics(y, predict_with_cutpoints(f, quantile_cutpoints(f, true_prior)))
+        predictors = {"fewlabel": predict, "score_fewlabel": quantile_predict(f, y, pcfg)}
     else:
         f = out.numpy().astype(np.float64)
         theta = np.asarray(ck["theta_mean"])
@@ -94,17 +104,25 @@ def external_variants(out, y, ck, site, seed, pcfg=None):
         res["oracle"] = grade_metrics(y, predict_with_cutpoints(f, th_o))
         res["oracle"]["theta"] = th_o.tolist()
 
-        def predict(idx_lab, rest):
-            th_k = quantile_cutpoints(f, labelled_prior(y[idx_lab], pcfg["prior_smoothing"]))
-            return predict_with_cutpoints(f[rest], th_k)
+        predictors = {"fewlabel": quantile_predict(f, y, pcfg)}
+    res["ranking"] = {"spearman": spearman(f, y), "auc_referable": referable_auc(f, y)}
 
     for n in pcfg["few_label_n"]:
         if n >= len(y):
             continue
-        draws = [grade_metrics(y[rest], predict(idx, rest))
-                 for idx, rest in few_label_draws(len(y), n, pcfg["repeats"], seed, site)]
-        res[f"fewlabel_n{n}"] = {**averaged(draws), "n_labelled": n, "repeats": pcfg["repeats"]}
+        for name, predict in predictors.items():
+            draws = [grade_metrics(y[rest], predict(idx, rest))
+                     for idx, rest in few_label_draws(len(y), n, pcfg["repeats"], seed, site)]
+            res[f"{name}_n{n}"] = {**averaged(draws), "n_labelled": n, "repeats": pcfg["repeats"]}
     return res
+
+
+def quantile_predict(f, y, pcfg):
+    """Prior from the labelled images -> cutpoints at the score quantiles of all new-site images -> grades of the rest."""
+    def predict(idx_lab, rest):
+        th = quantile_cutpoints(f, labelled_prior(y[idx_lab], pcfg["prior_smoothing"]))
+        return predict_with_cutpoints(f[rest], th)
+    return predict
 
 
 def evaluate_external(net, ck, df, arr, cfg, dev, save_dir=None):

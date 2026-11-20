@@ -24,3 +24,4 @@ outputs/dataset_audit/manifest*.csv
 outputs/dataset_audit/sample_grid.png
 outputs/dataset_audit/grade_*.png
 outputs/dataset_audit/thumb_*.png
+submission/

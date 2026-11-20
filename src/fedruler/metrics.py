@@ -12,8 +12,16 @@ def grade_metrics(y, p):
         "macro_f1": float(f1_score(y, p, average="macro", labels=list(range(5)), zero_division=0)),
         "weighted_f1": float(f1_score(y, p, average="weighted", labels=list(range(5)), zero_division=0)),
         "macro_recall": float(recall_score(y, p, average="macro", labels=list(range(5)), zero_division=0)),
+        "ref_sens": float(((p >= 2) & (y >= 2)).sum() / max((y >= 2).sum(), 1)),   # referable DR (grade >= 2)
+        "ref_spec": float(((p < 2) & (y < 2)).sum() / max((y < 2).sum(), 1)),
         "confusion_matrix": confusion_matrix(y, p, labels=list(range(5))).tolist(),
     }
+
+
+def referable_auc(score, y):
+    """AUC of a 1-D severity score for referable DR (grade >= 2); threshold-free, so unaffected by recalibration."""
+    from sklearn.metrics import roc_auc_score
+    return float(roc_auc_score(np.asarray(y) >= 2, score))
 
 
 def em_prior(probs, prior_src, max_iter=1000, tol=1e-6):
