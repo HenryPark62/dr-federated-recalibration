@@ -1,4 +1,4 @@
-"""Convert report/결과보고서_초안.md to .docx (python-docx; headings, lists, tables, figures, simple LaTeX).
+"""Convert report/결과보고서.md to .docx (python-docx; headings, lists, tables, figures, simple LaTeX).
 
 Usage: python report/build_docx.py [input.md] [output.docx]
 """
@@ -13,7 +13,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 HERE = Path(__file__).resolve().parent
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "결과보고서_초안.md"
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "결과보고서.md"
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else SRC.with_suffix(".docx")
 FONT = "맑은 고딕"
 INK = RGBColor(0x34, 0x3A, 0x46)

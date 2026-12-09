@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = [
     "README.md", "requirements.txt", "configs/experiment.yaml", "configs/data_paths.json",
     "src/__init__.py", "src/fedruler/*.py", "scripts/*.py", "scripts/*.sh", "data_download/*",
-    "report/결과보고서_초안.md", "report/결과보고서_초안.docx", "report/build_docx.py", "figures/*.png",
+    "report/결과보고서.md", "report/결과보고서.docx", "report/build_docx.py", "figures/*.png",
     "presentation/최종발표_박우진.pptx", "presentation/최종발표대본.md", "presentation/src/build_final_deck.py",
     "presentation/src/final_notes.json",
     "results/*.csv", "results/backbone_selection/*.csv", "results/backbone_selection/*.json",

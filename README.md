@@ -36,10 +36,26 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 | B + 레이블 없는 EM (실패) | 0.360 ± 0.051 | 0.296 ± 0.141 |
 
 - 성능 향상은 **분위수 재보정 단계 자체**에서 나왔습니다. FedAvg의 기대 등급(Σ j·p_j)에 같은 50장 재보정을 해도 FedRuler와 차이가 없었습니다(IDRiD +0.006, DeepDRiD −0.003, 둘 다 p_holm = 1.0). 반면 같은 50장으로 예측 확률을 다시 가중하는 label shift 보정은 +0.00~0.03에 그쳤습니다.
-- ordinal 학습과 기관별 경계는 유의한 추가 효과가 없었습니다. D와 C(공유 경계)의 차이도 유의하지 않았습니다(IDRiD p = 0.89, DeepDRiD p = 0.32).
+- ordinal 학습과 기관별 경계는 유의한 추가 효과가 없었습니다. D와 C(공유 경계)의 차이도 유의하지 않았습니다(Holm 보정 p: IDRiD 1.000, DeepDRiD 0.945).
 - 재보정 후 의뢰가 필요한 DR(2등급 이상)의 민감도와 특이도는 IDRiD 0.91 / 0.84입니다. 재보정 전 FedAvg는 0.98 / 0.55였습니다.
 - bootstrap 95% 신뢰구간은 [results/bootstrap_ci.csv](results/bootstrap_ci.csv)와 [results/bootstrap_diff_ci.csv](results/bootstrap_diff_ci.csv), 점수의 순서 성능(Spearman, AUC)은 [results/ranking_table.csv](results/ranking_table.csv)에 있습니다.
 - 전체 표는 [results/summary_table.csv](results/summary_table.csv), Holm 보정 paired t-test는 [results/paired_tests_qwk.csv](results/paired_tests_qwk.csv)에 있습니다. 그림은 [figures/](figures/)에 있습니다.
+
+## 빠른 확인: 데이터 다운로드 → 모델 불러오기 → 추론 → 결과 확인
+
+전체 학습 없이, 계정 없이 받을 수 있는 외부 기관 DeepDRiD의 validation 400장(약 210MB)으로 추론을 확인합니다. 제출 ZIP에는 FedRuler fold 1 가중치(`results/fedruler/fold_1/best.pth`)가 들어 있습니다. git이 필요합니다.
+
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128   # GPU 없으면: pip install torch torchvision
+pip install -r requirements.txt
+python data_download/download_data.py --dest data deepdrid_val
+python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth     --images data/DeepDRiD_val/regular_fundus_images/regular-fundus-validation/Images     --labels data/DeepDRiD_val/labels.csv --calib-n 50 --out predictions.csv
+```
+
+- `--calib-n 50`: 정답 400장 중 50장을 무작위로 골라 경계 재보정에 쓰고, 나머지 350장으로 성능을 냅니다.
+- 출력 예: `grade_raw n=350 QWK 0.628` (학습 때 경계), `grade n=350 QWK 0.737` (50장 재보정). 예측은 `predictions.csv`에 저장됩니다.
+- 실행 시간: RTX 5070 Ti 약 10초, CPU 약 1분. 다운로드 약 30초.
+- 2026-12-08에 제출 ZIP을 새 폴더에 풀어 Python 3.11, PyTorch 2.8, timm 1.0.24 환경에서 위 순서대로 실행해 확인했습니다.
 
 ## 폴더 구조
 
@@ -148,7 +164,7 @@ python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/t
 
 ## 참고
 
-- 결과보고서 초안: [report/결과보고서_초안.md](report/결과보고서_초안.md), Word 파일은 `python report/build_docx.py`로 다시 만들 수 있습니다.
+- 결과보고서: [report/결과보고서.md](report/결과보고서.md), Word 파일은 `python report/build_docx.py`로 다시 만들 수 있습니다.
 - 최종 발표 자료: [presentation/최종발표_박우진.pptx](presentation/최종발표_박우진.pptx), 대본 [presentation/최종발표대본.md](presentation/최종발표대본.md). 연구계획 발표 자료의 XML을 고쳐 만들며, `python presentation/src/build_final_deck.py`로 다시 만들 수 있습니다.
 - 제출용 ZIP: `python scripts/11_make_submission_zip.py --weights fold1` (보고서, 코드, 결과, FedRuler fold 1 가중치 포함, 약 340MB). `--weights all`이면 5개 fold 가중치를 모두 넣습니다.
 - 사용한 데이터셋과 비교 방법의 출처는 보고서 참고문헌에 정리했습니다.

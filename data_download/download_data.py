@@ -1,6 +1,7 @@
 """Download the five DR fundus datasets used in this project.
 
     python data_download/download_data.py --dest D:/Dataset_dl deepdrid      # public, no account
+    python data_download/download_data.py --dest D:/Dataset_dl deepdrid_val  # 400 validation images only (~210 MB)
     python data_download/download_data.py --dest D:/Dataset_dl aptos         # Kaggle account
     python data_download/download_data.py --dest D:/Dataset_dl ddr           # Google Drive (gdown)
     python data_download/download_data.py --dest D:/Dataset_dl messidor2     # labels auto, images manual
@@ -75,6 +76,29 @@ def download_deepdrid(dest: Path):
     print(f"DeepDRiD -> {out}/regular_fundus_images")
 
 
+def download_deepdrid_val(dest: Path):
+    """Only the DeepDRiD regular-fundus validation set (400 images, about 210 MB), for a quick inference check.
+    Writes labels.csv (image, grade) with the per-eye grade, the label used in this project."""
+    out = dest / "DeepDRiD_val"
+    sub = "regular_fundus_images/regular-fundus-validation"
+    if not out.exists():
+        run(["git", "clone", "--filter=blob:none", "--no-checkout", DEEPDRID_REPO, str(out)])
+    run(["git", "-C", str(out), "sparse-checkout", "set", sub])
+    run(["git", "-C", str(out), "checkout", DEEPDRID_COMMIT])
+    import csv
+    rows = []
+    with open(out / sub / "regular-fundus-validation.csv", newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            eye = r["image_id"].split("_")[1][0]  # 265_l1 -> l
+            g = r["left_eye_DR_Level"] if eye == "l" else r["right_eye_DR_Level"]
+            rows.append((r["image_id"], int(float(g))))
+    with open(out / "labels.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["image", "grade"])
+        w.writerows(rows)
+    print(f"DeepDRiD validation -> {out / sub / 'Images'}  ({len(rows)} images, labels: {out / 'labels.csv'})")
+
+
 def download_ddr(dest: Path):
     need("gdown")
     import gdown
@@ -109,7 +133,8 @@ def download_idrid(dest: Path):
     print(f"  3. Extract it to {dest / 'IDRiD'} (contains '1. Original Images' and '2. Groundtruths')")
 
 
-TASKS = {"aptos": download_aptos, "deepdrid": download_deepdrid, "ddr": download_ddr,
+TASKS = {"aptos": download_aptos, "deepdrid": download_deepdrid, "deepdrid_val": download_deepdrid_val,
+         "ddr": download_ddr,
          "messidor2": download_messidor2, "idrid": download_idrid}
 
 
@@ -119,7 +144,7 @@ def main():
     ap.add_argument("--dest", default="data", help="download root (default: ./data)")
     args = ap.parse_args()
     dest = Path(args.dest); dest.mkdir(parents=True, exist_ok=True)
-    for name in (list(TASKS) if "all" in args.datasets else args.datasets):
+    for name in ([t for t in TASKS if t != "deepdrid_val"] if "all" in args.datasets else args.datasets):
         print(f"\n=== {name} ===")
         TASKS[name](dest)
 

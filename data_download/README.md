@@ -10,6 +10,8 @@
 | IDRiD | 516 | [IEEE DataPort](https://ieee-dataport.org/open-access/indian-diabetic-retinopathy-image-dataset-idrid) | IEEE 무료 계정 | 수동 (`download_data.py idrid`가 절차 출력) |
 | DeepDRiD | 2,000 | [GitHub deepdrdoc/DeepDRiD](https://github.com/deepdrdoc/DeepDRiD) (CC BY-SA 4.0) | 없음 | `download_data.py deepdrid` |
 
+빠른 추론 확인만 할 때는 `download_data.py deepdrid_val`로 DeepDRiD validation 400장(약 210MB)과 정답 파일 `labels.csv`만 받을 수 있습니다. 사용법은 상위 README의 "빠른 확인"을 참고하세요.
+
 ## Kaggle 설정 (APTOS, Messidor-2 레이블)
 
 1. `pip install kaggle`

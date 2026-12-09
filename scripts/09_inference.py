@@ -105,6 +105,8 @@ def main():
     ap.add_argument("--ce-mode", choices=["quantile", "shift"], default="quantile",
                     help="CE models with --calib/--prior: quantile cutpoints on the expected grade, or label-shift reweighting")
     ap.add_argument("--labels", help="CSV with true grades; prints metrics on images not in --calib")
+    ap.add_argument("--calib-n", type=int, help="instead of --calib: draw this many labelled images from --labels")
+    ap.add_argument("--seed", type=int, default=0, help="random seed for --calib-n")
     ap.add_argument("--out", default="predictions.csv")
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--bs", type=int, default=32)
@@ -137,9 +139,19 @@ def main():
         return found
     out = model_outputs(net, paths, dev, a.size, a.bs)
 
-    cal = lookup(read_labels(a.calib)) if a.calib else [None] * len(paths)
-    is_cal = np.array([g is not None for g in cal])
     if a.calib:
+        cal = lookup(read_labels(a.calib))
+    elif a.calib_n:
+        if not a.labels:
+            sys.exit("--calib-n needs --labels")
+        lab = lookup(read_labels(a.labels))
+        idx = [i for i, g in enumerate(lab) if g is not None]
+        pick = set(np.random.default_rng(a.seed).choice(idx, size=min(a.calib_n, len(idx)), replace=False).tolist())
+        cal = [g if i in pick else None for i, g in enumerate(lab)]
+    else:
+        cal = [None] * len(paths)
+    is_cal = np.array([g is not None for g in cal])
+    if a.calib or a.calib_n:
         y_cal = np.array([g for g in cal if g is not None], dtype=int)
         if len(y_cal) < 20:
             print(f"warning: only {len(y_cal)} labelled images; the prior will be noisy")
