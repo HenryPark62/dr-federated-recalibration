@@ -17,7 +17,7 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 | 추론 코드 | `scripts/09_inference.py` ([사용법](#추론)) |
 | 실행에 필요한 자료 | [모델 가중치](#모델-가중치), [필요한 라이브러리](#필요한-라이브러리), [실행 순서](#실행-순서) |
 
-- 이 ZIP에는 위 네 항목만 담았습니다. 결과 CSV, 보고서 그림, 발표 자료, 결과 집계 스크립트는 공개 저장소 https://github.com/HenryPark62/dr-federated-recalibration 에 있습니다.
+- 코드와 보고서는 공개 저장소 https://github.com/HenryPark62/dr-federated-recalibration 에도 올려 두었습니다. 학습된 가중치는 그 저장소의 Releases에서 받습니다.
 - 발표 영상은 공지대로 아이캠퍼스 과제함에 따로 제출했습니다.
 
 ## 빠른 확인 (약 3분)
@@ -55,7 +55,7 @@ gh release download weights-v1 -R HenryPark62/dr-federated-recalibration -D weig
 ```
 
 - checkpoint 키: `net`(state dict), `model`, `loss`, `train_prior`. ordinal 모델은 `theta_mean`, `theta_site`가 더 있습니다.
-- 추론은 checkpoint 하나만 있으면 됩니다. 결과표·그림 재생성은 가중치 없이 저장소의 `posthoc_meta.json`과 `outputs_*.npz`만으로 돌아갑니다.
+- 추론은 checkpoint 하나만 있으면 됩니다. 결과표와 그림은 학습이 남기는 `results/*/fold_*/outputs_*.npz`와 `posthoc_meta.json`으로 가중치 없이 다시 만들 수 있습니다.
 
 ## 필요한 라이브러리
 
@@ -87,17 +87,17 @@ python data_download/download_data.py deepdrid
 | 순서 | 명령 | 내용 | ZIP |
 |---|---|---|---|
 | 1 | `python scripts/01_build_manifest_and_audit.py` | 전처리: 이미지 목록 생성, 디코딩 확인 | O |
-| 2 | `python scripts/02_dataset_figures.py` | 데이터셋 분포/샘플 그림 | 저장소 |
+| 2 | `python scripts/02_dataset_figures.py` | 데이터셋 분포/샘플 그림 | — |
 | 3 | `python scripts/03_cache_images.py` | 전처리: 224×224 캐시 생성 | O |
 | 4 | `python scripts/04_backbone_selection.py` | 학습: backbone 12종 비교 | O |
 | 5 | `python scripts/05_federated_cv.py --methods fedruler ordinal_shared fedavg centralized fedprox fedadagrad fedadam fedyogi` | 학습: 5-fold 연합학습 + 외부 기관 출력 저장 | O |
-| 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 재보정 다시 계산 | 저장소 |
-| 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) | 저장소 |
-| 8 | `python scripts/08_make_figures.py` | 보고서 그림 | 저장소 |
-| 9 | `python scripts/10_bootstrap_ci.py` | bootstrap 95% 신뢰구간 | 저장소 |
+| 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 재보정 다시 계산 | — |
+| 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) | — |
+| 8 | `python scripts/08_make_figures.py` | 보고서 그림 | — |
+| 9 | `python scripts/10_bootstrap_ci.py` | bootstrap 95% 신뢰구간 | — |
 
 - 5번이 가장 오래 걸립니다(8개 방법 × 5-fold에 약 16시간). 끝난 fold는 건너뛰므로 중간에 멈춰도 이어서 돌아갑니다. 동작만 보려면 `--methods fedavg --smoke`.
-- 6~9번은 저장된 출력만 쓰므로 GPU가 필요 없고, 학습 없이 결과표와 그림을 다시 만들 수 있습니다. 제출 ZIP에는 넣지 않았습니다.
+- 6~9번은 5번이 남긴 출력만 쓰므로 GPU가 필요 없습니다. 결과 집계와 그림 생성 단계라 제출 ZIP에는 넣지 않았고, 저장소에 있습니다.
 - 스크립트 번호는 만든 순서라서 06과 07은 실행 순서와 번호가 반대입니다.
 
 ## 추론
@@ -148,7 +148,7 @@ python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/t
 - 향상은 분위수 재보정 단계에서 나왔습니다. FedAvg의 기대 등급에 같은 50장 재보정을 해도 FedRuler와 차이가 없었습니다(IDRiD +0.006, DeepDRiD −0.003, 둘 다 p_holm = 1.0). 같은 50장을 쓴 label shift 보정은 +0.00~0.03에 그쳤습니다.
 - ordinal 학습과 기관별 경계의 추가 효과는 유의하지 않았습니다(Holm 보정 p: IDRiD 1.000, DeepDRiD 0.945).
 - 의뢰가 필요한 DR(2등급 이상) 판정은 재보정 후 민감도 0.91 / 특이도 0.84, 재보정 전 FedAvg는 0.98 / 0.55입니다(IDRiD).
-- 전체 표, bootstrap 신뢰구간, paired t-test는 보고서와 저장소 [results/](https://github.com/HenryPark62/dr-federated-recalibration/tree/main/results)에 있습니다.
+- 전체 표, bootstrap 신뢰구간, Holm 보정 paired t-test는 결과보고서 6장에 실려 있습니다.
 
 ## 폴더 구조 (제출 ZIP)
 
@@ -161,10 +161,10 @@ scripts/                          01·03 전처리, 04·05 학습, 09 추론
 README.md, requirements.txt       실행 순서, 필요한 라이브러리
 ```
 
-저장소에는 결과 CSV(`results/`), 보고서 그림(`figures/`), 발표 자료(`presentation/`), 집계 스크립트(02·06·07·08·10번), 보고서 마크다운 원본이 더 있습니다.
+저장소에는 결과 집계·그림·통계 스크립트(02·06·07·08·10번)와 보고서 마크다운 원본이 더 있습니다. `results/`와 `figures/`는 학습과 집계가 만들어 내는 산출물이라 저장소에 올리지 않았습니다.
 
 ## 참고
 
-- 제출용 ZIP 재생성: `python scripts/11_make_submission_zip.py --weights none` (네 항목만, 약 1MB). `--scope full`이면 결과·그림·발표 자료까지, `--weights fold1|all`이면 가중치까지 넣습니다.
+- 제출용 ZIP 재생성: `python scripts/11_make_submission_zip.py --weights none` (네 항목만, 약 1MB). `--weights fold1|all`이면 가중치까지 넣습니다.
 - 사용한 데이터셋과 비교 방법의 출처는 보고서 참고문헌에 있습니다.
 - 각 데이터셋은 원래 배포처의 라이선스를 따릅니다. 저장소와 ZIP은 이미지를 재배포하지 않습니다.

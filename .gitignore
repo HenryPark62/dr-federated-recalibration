@@ -28,3 +28,9 @@ submission/
 
 # superseded files kept locally (see archive/README.md)
 archive/
+
+# 제출물에 포함되지 않는 자료 (로컬에만 둠)
+presentation/
+results/
+figures/
+outputs/
