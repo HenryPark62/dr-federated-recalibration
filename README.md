@@ -15,7 +15,7 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 | 결과보고서 | `report/결과보고서.pdf`, `report/결과보고서.docx` |
 | 학습 코드 | 전처리 `scripts/01_build_manifest_and_audit.py`, `scripts/03_cache_images.py` / 학습 `scripts/04_backbone_selection.py`, `scripts/05_federated_cv.py`, `src/fedruler/` |
 | 추론 코드 | `scripts/09_inference.py` ([사용법](#추론)) |
-| 실행에 필요한 자료 | [모델 가중치](#모델-가중치), [필요한 라이브러리](#필요한-라이브러리), [실행 순서](#실행-순서) |
+| 실행에 필요한 자료 | `실행에 필요한 자료.txt` — [모델 가중치](#모델-가중치), [필요한 라이브러리](#필요한-라이브러리), [실행 순서](#실행-순서)를 한 파일로 옮겨 둠 |
 
 - 코드와 보고서는 공개 저장소 https://github.com/HenryPark62/dr-federated-recalibration 에도 올려 두었습니다. 학습된 가중치는 그 저장소의 Releases에서 받습니다.
 - 발표 영상은 공지대로 아이캠퍼스 과제함에 따로 제출했습니다.
@@ -158,7 +158,8 @@ configs/                          experiment.yaml (실험 설정), data_paths.js
 data_download/                    데이터셋 다운로드 코드와 안내
 src/fedruler/                     data, model, federated, metrics, posthoc
 scripts/                          01·03 전처리, 04·05 학습, 09 추론
-README.md, requirements.txt       실행 순서, 필요한 라이브러리
+실행에 필요한 자료.txt            가중치 다운로드, 라이브러리, 실행 순서
+README.md, requirements.txt       전체 안내, 라이브러리 목록
 ```
 
 저장소에는 결과 집계·그림·통계 스크립트(02·06·07·08·10번), 보고서 마크다운 원본, 그리고 학습이 남긴 `results/`(모델 출력과 요약, 2.3MB)가 더 있습니다. 가중치(`*.pth`)와 이미지 캐시는 용량 때문에 Releases로 분리했습니다.
