@@ -6,13 +6,13 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 
 - 참여 기관(학습): APTOS 2019, DDR, Messidor-2 / 외부 기관(평가만): IDRiD, DeepDRiD
 - Backbone: ConvNeXt-Base (ImageNet pretrained, 224×224), 참여 기관별 stratified 5-fold
-- 자세한 방법과 해석은 `report/결과보고서.docx`에 있습니다.
+- 자세한 방법과 해석은 `report/결과보고서.pdf`(같은 내용의 `.docx`도 함께 넣었습니다)에 있습니다.
 
 ## 제출 자료 대조표
 
 | 공지 항목 | 위치 |
 |---|---|
-| 결과보고서 | `report/결과보고서.docx` |
+| 결과보고서 | `report/결과보고서.pdf`, `report/결과보고서.docx` |
 | 학습 코드 | 전처리 `scripts/01_build_manifest_and_audit.py`, `scripts/03_cache_images.py` / 학습 `scripts/04_backbone_selection.py`, `scripts/05_federated_cv.py`, `src/fedruler/` |
 | 추론 코드 | `scripts/09_inference.py` ([사용법](#추론)) |
 | 실행에 필요한 자료 | [모델 가중치](#모델-가중치), [필요한 라이브러리](#필요한-라이브러리), [실행 순서](#실행-순서) |
@@ -153,7 +153,7 @@ python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/t
 ## 폴더 구조 (제출 ZIP)
 
 ```
-report/결과보고서.docx             결과보고서
+report/결과보고서.pdf/.docx      결과보고서
 configs/                          experiment.yaml (실험 설정), data_paths.json (데이터 경로)
 data_download/                    데이터셋 다운로드 코드와 안내
 src/fedruler/                     data, model, federated, metrics, posthoc

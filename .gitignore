@@ -37,3 +37,4 @@ outputs/
 
 # results: 집계 산출물(npz, json, csv)은 올리고 가중치만 제외함 (위의 *.pth 규칙)
 results/**/*.pth
+report/결과보고서.pdf

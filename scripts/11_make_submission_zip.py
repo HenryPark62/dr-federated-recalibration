@@ -14,7 +14,7 @@ INCLUDE = [
     "requirements.txt",                            # 필요한 라이브러리
     "configs/experiment.yaml", "configs/data_paths.json",
     "data_download/*",                             # 데이터셋 받는 방법
-    "report/결과보고서.docx",                       # 결과보고서
+    "report/결과보고서.docx", "report/결과보고서.pdf",   # 결과보고서 (docx와 PDF)
     "src/__init__.py", "src/fedruler/*.py",        # 학습·추론 공용 모듈
     "scripts/01_build_manifest_and_audit.py",      # 전처리
     "scripts/03_cache_images.py",                  # 전처리
