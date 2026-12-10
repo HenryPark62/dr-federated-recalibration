@@ -55,7 +55,7 @@ gh release download weights-v1 -R HenryPark62/dr-federated-recalibration -D weig
 ```
 
 - checkpoint 키: `net`(state dict), `model`, `loss`, `train_prior`. ordinal 모델은 `theta_mean`, `theta_site`가 더 있습니다.
-- 추론은 checkpoint 하나만 있으면 됩니다. 결과표와 그림은 학습이 남기는 `results/*/fold_*/outputs_*.npz`와 `posthoc_meta.json`으로 가중치 없이 다시 만들 수 있습니다.
+- 추론은 checkpoint 하나만 있으면 됩니다. 보고서의 결과표와 그림은 저장소의 `results/`(모델 출력 npz, 요약 json·csv)만으로 학습 없이 다시 만들 수 있습니다 — [실행 순서](#실행-순서) 6~9번.
 
 ## 필요한 라이브러리
 
@@ -87,17 +87,17 @@ python data_download/download_data.py deepdrid
 | 순서 | 명령 | 내용 | ZIP |
 |---|---|---|---|
 | 1 | `python scripts/01_build_manifest_and_audit.py` | 전처리: 이미지 목록 생성, 디코딩 확인 | O |
-| 2 | `python scripts/02_dataset_figures.py` | 데이터셋 분포/샘플 그림 | — |
+| 2 | `python scripts/02_dataset_figures.py` | 데이터셋 분포/샘플 그림 | 저장소 |
 | 3 | `python scripts/03_cache_images.py` | 전처리: 224×224 캐시 생성 | O |
 | 4 | `python scripts/04_backbone_selection.py` | 학습: backbone 12종 비교 | O |
 | 5 | `python scripts/05_federated_cv.py --methods fedruler ordinal_shared fedavg centralized fedprox fedadagrad fedadam fedyogi` | 학습: 5-fold 연합학습 + 외부 기관 출력 저장 | O |
-| 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 재보정 다시 계산 | — |
-| 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) | — |
-| 8 | `python scripts/08_make_figures.py` | 보고서 그림 | — |
-| 9 | `python scripts/10_bootstrap_ci.py` | bootstrap 95% 신뢰구간 | — |
+| 6 | `python scripts/07_recompute_posthoc.py` | 저장된 출력으로 재보정 다시 계산 | 저장소 |
+| 7 | `python scripts/06_summarize.py` | 요약표, paired t-test (Holm) | 저장소 |
+| 8 | `python scripts/08_make_figures.py` | 보고서 그림 | 저장소 |
+| 9 | `python scripts/10_bootstrap_ci.py` | bootstrap 95% 신뢰구간 | 저장소 |
 
 - 5번이 가장 오래 걸립니다(8개 방법 × 5-fold에 약 16시간). 끝난 fold는 건너뛰므로 중간에 멈춰도 이어서 돌아갑니다. 동작만 보려면 `--methods fedavg --smoke`.
-- 6~9번은 5번이 남긴 출력만 쓰므로 GPU가 필요 없습니다. 결과 집계와 그림 생성 단계라 제출 ZIP에는 넣지 않았고, 저장소에 있습니다.
+- 6~9번은 5번이 남긴 출력만 쓰므로 GPU가 필요 없고, 그 출력이 저장소의 `results/`에 들어 있어 학습을 건너뛰고 바로 돌릴 수 있습니다. 결과 집계 단계라 제출 ZIP에는 넣지 않았습니다. 그림 1만 manifest와 이미지 캐시가 필요합니다.
 - 스크립트 번호는 만든 순서라서 06과 07은 실행 순서와 번호가 반대입니다.
 
 ## 추론
@@ -161,7 +161,7 @@ scripts/                          01·03 전처리, 04·05 학습, 09 추론
 README.md, requirements.txt       실행 순서, 필요한 라이브러리
 ```
 
-저장소에는 결과 집계·그림·통계 스크립트(02·06·07·08·10번)와 보고서 마크다운 원본이 더 있습니다. `results/`와 `figures/`는 학습과 집계가 만들어 내는 산출물이라 저장소에 올리지 않았습니다.
+저장소에는 결과 집계·그림·통계 스크립트(02·06·07·08·10번), 보고서 마크다운 원본, 그리고 학습이 남긴 `results/`(모델 출력과 요약, 2.3MB)가 더 있습니다. 가중치(`*.pth`)와 이미지 캐시는 용량 때문에 Releases로 분리했습니다.
 
 ## 참고
 

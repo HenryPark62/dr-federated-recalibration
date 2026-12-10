@@ -31,7 +31,9 @@ archive/
 
 # 제출물에 포함되지 않는 자료 (로컬에만 둠)
 presentation/
-results/
 figures/
 !report/figures/
 outputs/
+
+# results: 집계 산출물(npz, json, csv)은 올리고 가중치만 제외함 (위의 *.pth 규칙)
+results/**/*.pth
