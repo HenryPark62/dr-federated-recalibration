@@ -43,19 +43,20 @@ AI융합데이터분석 개인 프로젝트 (박우진)
 
 ## 빠른 확인: 데이터 다운로드 → 모델 불러오기 → 추론 → 결과 확인
 
-전체 학습 없이, 계정 없이 받을 수 있는 외부 기관 DeepDRiD의 validation 400장(약 210MB)으로 추론을 확인합니다. 제출 ZIP에는 FedRuler fold 1 가중치(`results/fedruler/fold_1/best.pth`)가 들어 있습니다. git이 필요합니다.
+전체 학습 없이, 계정 없이 받을 수 있는 외부 기관 DeepDRiD의 validation 400장(약 210MB)으로 추론을 확인합니다. FedRuler fold 1 가중치(약 350MB)는 아래 3번 줄에서 GitHub Releases로 받습니다. 계정이나 로그인은 필요하지 않습니다. git이 필요합니다.
 
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128   # GPU 없으면: pip install torch torchvision
 pip install -r requirements.txt
 python data_download/download_data.py --dest data deepdrid_val
-python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth     --images data/DeepDRiD_val/regular_fundus_images/regular-fundus-validation/Images     --labels data/DeepDRiD_val/labels.csv --calib-n 50 --out predictions.csv
+mkdir -p weights && curl -L -o weights/fedruler_fold1.pth https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold1.pth
+python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth     --images data/DeepDRiD_val/regular_fundus_images/regular-fundus-validation/Images     --labels data/DeepDRiD_val/labels.csv --calib-n 50 --out predictions.csv
 ```
 
 - `--calib-n 50`: 정답 400장 중 50장을 무작위로 골라 경계 재보정에 쓰고, 나머지 350장으로 성능을 냅니다.
 - 출력 예: `grade_raw n=350 QWK 0.628` (학습 때 경계), `grade n=350 QWK 0.737` (50장 재보정). 예측은 `predictions.csv`에 저장됩니다.
-- 실행 시간: RTX 5070 Ti 약 10초, CPU 약 1분. 다운로드 약 30초.
-- 2026-12-08에 제출 ZIP을 새 폴더에 풀어 Python 3.11, PyTorch 2.8, timm 1.0.24 환경에서 위 순서대로 실행해 확인했습니다.
+- 실행 시간: RTX 5070 Ti 약 10초, CPU 약 1분. 다운로드는 데이터 약 30초, 가중치 약 1분.
+- 2026-12-08에 제출 ZIP을 새 폴더에 풀어 Python 3.11, PyTorch 2.8, timm 1.0.24 환경에서 위 순서대로 실행해 확인했습니다(가중치는 당시 ZIP에 포함된 파일로 확인).
 
 ## 폴더 구조
 
@@ -153,12 +154,20 @@ python scripts/09_inference.py --ckpt results/fedruler/fold_1/best.pth --images 
 
 ## 모델 가중치
 
-checkpoint는 `results/<method>/fold_<k>/best.pth`에 저장되며 하나에 약 350MB입니다. 키는 `net`(state dict), `model`, `loss`, `train_prior`이고, ordinal 모델은 `theta_mean`, `theta_site`가 더 있습니다. GitHub 파일 크기 제한 때문에 저장소에는 넣지 않았습니다. FedRuler(D) 5개 fold의 checkpoint는 [Releases](../../releases)의 `weights-v1`에 `fedruler_fold1.pth` ~ `fedruler_fold5.pth`로 올려 두었습니다.
+checkpoint는 `results/<method>/fold_<k>/best.pth`에 저장되며 하나에 약 350MB입니다. 키는 `net`(state dict), `model`, `loss`, `train_prior`이고, ordinal 모델은 `theta_mean`, `theta_site`가 더 있습니다. GitHub 파일 크기 제한 때문에 저장소와 제출 ZIP에는 넣지 않았습니다. FedRuler(D) 5개 fold의 checkpoint는 [Releases](https://github.com/HenryPark62/dr-federated-recalibration/releases/tag/weights-v1)의 `weights-v1`에 `fedruler_fold1.pth` ~ `fedruler_fold5.pth`로 올려 두었습니다. 공개 저장소이므로 계정이나 로그인 없이 브라우저에서 바로 받을 수 있습니다.
+
+- fold 1: https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold1.pth
+- fold 2: https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold2.pth
+- fold 3: https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold3.pth
+- fold 4: https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold4.pth
+- fold 5: https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold5.pth
 
 ```bash
-gh release download weights-v1 -R HenryPark62/dr-federated-recalibration -D weights
+mkdir -p weights && curl -L -o weights/fedruler_fold1.pth https://github.com/HenryPark62/dr-federated-recalibration/releases/download/weights-v1/fedruler_fold1.pth
 python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/to/new_site_images --out predictions.csv
 ```
+
+`gh` CLI가 있으면 `gh release download weights-v1 -R HenryPark62/dr-federated-recalibration -D weights`로 5개를 한 번에 받을 수 있습니다.
 
 `07_recompute_posthoc.py`와 `08_make_figures.py`는 checkpoint 대신 fold 폴더의 `posthoc_meta.json`을 읽으므로 가중치 없이 돌아갑니다. 다른 방법(FedAvg 등)의 checkpoint는 `05_federated_cv.py`로 다시 학습해야 합니다.
 
@@ -166,6 +175,6 @@ python scripts/09_inference.py --ckpt weights/fedruler_fold1.pth --images path/t
 
 - 결과보고서: [report/결과보고서.md](report/결과보고서.md), Word 파일은 `python report/build_docx.py`로 다시 만들 수 있습니다.
 - 최종 발표 자료: [presentation/최종발표_박우진.pptx](presentation/최종발표_박우진.pptx), 대본 [presentation/최종발표대본.md](presentation/최종발표대본.md). 연구계획 발표 자료의 XML을 고쳐 만들며, `python presentation/src/build_final_deck.py`로 다시 만들 수 있습니다.
-- 제출용 ZIP: `python scripts/11_make_submission_zip.py --weights fold1` (보고서, 코드, 결과, FedRuler fold 1 가중치 포함, 약 340MB). `--weights all`이면 5개 fold 가중치를 모두 넣습니다.
+- 제출용 ZIP: `python scripts/11_make_submission_zip.py --weights none` (보고서, 코드, 결과, 그림, 발표 자료 포함, 약 7MB). 가중치는 위 [모델 가중치](#모델-가중치)의 Releases 링크로 받습니다. `--weights fold1`이면 FedRuler fold 1 가중치를 ZIP에 넣고(약 340MB), `--weights all`이면 5개 fold를 모두 넣습니다.
 - 사용한 데이터셋과 비교 방법의 출처는 보고서 참고문헌에 정리했습니다.
 - 각 데이터셋은 원래 배포처의 라이선스를 따릅니다. 이 저장소는 이미지를 재배포하지 않습니다.
