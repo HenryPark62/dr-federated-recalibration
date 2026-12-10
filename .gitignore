@@ -33,4 +33,5 @@ archive/
 presentation/
 results/
 figures/
+!report/figures/
 outputs/

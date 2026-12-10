@@ -64,8 +64,8 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
 ```
 
-- 개발 환경: Python 3.14, PyTorch 2.11 (CUDA 12.8), timm 1.0.26, RTX 5070 Ti 16GB
-- 재현 확인 환경: Python 3.11, PyTorch 2.8, timm 1.0.24 (2026-12-08, 빠른 확인 절차 전체 실행)
+- 학습·평가에 쓴 환경: Python 3.11.9, PyTorch 2.8.0 (CUDA 12.8), timm 1.0.24, RTX 5070 Ti 16GB
+- 2026-12-08에 같은 환경에서 아래 빠른 확인 절차를 처음부터 실행해 동작을 확인함
 - 학습에는 이미지 캐시 약 3GB를 메모리에 올립니다. 추론은 GPU 없이도 됩니다.
 
 ## 데이터 준비
