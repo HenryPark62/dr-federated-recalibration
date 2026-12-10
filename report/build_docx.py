@@ -80,6 +80,7 @@ def add_inline(p, text, size=10.5, bold=False):
             for t, kind in latex_runs(tok[1:-1]):
                 r = p.add_run(t)
                 set_font(r, size, bold, italic=kind is None and t.strip().isalpha() and len(t.strip()) <= 2)
+                r.font.name = "Cambria Math"  # 결합 악센트를 글자 위에 제대로 올림
                 r.font.subscript = kind == "sub"
                 r.font.superscript = kind == "sup"
         else:
@@ -122,8 +123,8 @@ def table(doc, rows):
             c.text = ""
             p = c.paragraphs[0]
             p.paragraph_format.space_after = Pt(0)
-            if i < 2:  # 머리행과 첫 행은 다음 행과 붙여, 한 줄만 남고 쪼개지지 않게 함
-                p.paragraph_format.keep_with_next = True
+            if i < 2 or (len(t.rows) <= 8 and i < len(t.rows) - 1):
+                p.paragraph_format.keep_with_next = True  # 작은 표는 통째로, 큰 표는 머리행과 첫 행을 붙임
             add_inline(p, r[j] if j < len(r) else "", 9, bold=(i == 0))
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
@@ -192,7 +193,7 @@ def main():
                         continue
                     if s2 == "---":
                         break
-                    para(doc, s2, align=WD_ALIGN_PARAGRAPH.CENTER, size=11)
+                    para(doc, f"**{s2}**", align=WD_ALIGN_PARAGRAPH.CENTER, size=11)
                 continue
             hp = doc.add_heading(h.group(2), level=lvl)
             hp.paragraph_format.keep_with_next = True  # 제목만 페이지 끝에 남지 않게
