@@ -114,11 +114,11 @@ def fig1(df, cfg, out):
 
 
 def fig2(tab, out):
-    keep = {"fedruler/fewlabel_n50": "FedRuler (D)", "ordinal_shared/fewlabel_n50": "C: ordinal, shared cutpoints",
+    keep = {"fedruler/fewlabel_n50": "FedRuler", "ordinal_shared/fewlabel_n50": "Ordinal, shared cutpoints",
             "fedavg/score_fewlabel_n50": "FedAvg (expected grade)", "fedprox/score_fewlabel_n50": "FedProx (expected grade)",
             "centralized/score_fewlabel_n50": "Centralized (expected grade)",
-            "fedavg/fewlabel_n50": "FedAvg + label shift, 50 labels", "fedavg/em": "FedAvg + label shift, EM",
-            "fedruler/raw": "B: site cutpoints", "ordinal_shared/raw": "A: shared cutpoints",
+            "fedavg/fewlabel_n50": "FedAvg + reweighting, 50 labels", "fedavg/em": "FedAvg + reweighting, EM",
+            "fedruler/raw": "Ordinal, site cutpoints", "ordinal_shared/raw": "Ordinal, shared cutpoints (no recal.)",
             "centralized/raw": "Centralized", "fedavg/raw": "FedAvg", "fedprox/raw": "FedProx",
             "fedadagrad/raw": "FedAdagrad", "fedadam/raw": "FedAdam", "fedyogi/raw": "FedYogi"}
     order = list(keep)
@@ -134,7 +134,7 @@ def fig2(tab, out):
         t = tab[tab["external"] == ext].set_index("variant")
         orc = t.loc["fedruler/oracle", "qwk_mean"]
         ax.axvline(orc, color=INK2, linestyle=(0, (3, 2)), linewidth=1)
-        ax.text(orc - 0.004, -1.0, f"oracle {orc:.3f}", ha="right", va="center", fontsize=7.5, color=INK2)
+        ax.text(orc - 0.004, -1.0, f"true grade mix {orc:.3f}", ha="right", va="center", fontsize=7.5, color=INK2)
         for i, v, _ in rows:
             if v is None:
                 if i:
@@ -198,7 +198,7 @@ def fig3(tab, out):
 
 
 def fig4(allf, tab, out):
-    series = [("fedavg", "fewlabel", YELLOW, "FedAvg + label shift"), ("fedavg", "score_fewlabel", AQUA, "FedAvg + quantile"),
+    series = [("fedavg", "fewlabel", YELLOW, "FedAvg + reweighting"), ("fedavg", "score_fewlabel", AQUA, "FedAvg + quantile"),
               ("ordinal_shared", "fewlabel", ORANGE, "Ordinal (shared) + quantile"), ("fedruler", "fewlabel", BLUE, "FedRuler + quantile")]
     ns = [0, 20, 50, 100]
     fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.4), sharey=True, gridspec_kw={"wspace": 0.08})
@@ -216,7 +216,7 @@ def fig4(allf, tab, out):
         end_labels(ax, ends, 100, 0.013, 108, ymax=orc - 0.009)
         orc = tab[(tab["external"] == ext) & (tab["variant"] == "fedruler/oracle")]["qwk_mean"].item()
         ax.axhline(orc, color=INK2, linestyle=(0, (3, 2)), linewidth=1)
-        ax.text(0, orc + 0.006, "FedRuler, true grade mix (oracle)", fontsize=7.5, color=INK2)
+        ax.text(0, orc + 0.006, "FedRuler, true grade mix", fontsize=7.5, color=INK2)
         ax.set_xticks(ns, ["0\n(no recal.)", "20", "50", "100"])
         ax.set_xlim(-5, 185)
         ax.set_xlabel("Labelled new-site images")
@@ -280,7 +280,7 @@ def fig6(res, cfg, out):
 
 def fig7(res, cfg, out):
     pc = cfg["posthoc"]
-    cms = {"FedAvg (no recalibration)": np.zeros((5, 5)), "FedRuler (D, 50 labels)": np.zeros((5, 5))}
+    cms = {"FedAvg (no recalibration)": np.zeros((5, 5)), "FedRuler (50 labels)": np.zeros((5, 5))}
     for k in range(1, 6):
         z = np.load(res / "fedavg" / f"fold_{k}" / "outputs_IDRiD.npz", allow_pickle=True)
         p = z["out"].argmax(1)
@@ -289,7 +289,7 @@ def fig7(res, cfg, out):
         f, y = z["out"].astype(np.float64), z["y"]
         for idx, rest in few_label_draws(len(y), pc["main_n"], pc["repeats"], cfg["seed"], "IDRiD"):
             th = quantile_cutpoints(f, labelled_prior(y[idx], pc["prior_smoothing"]))
-            np.add.at(cms["FedRuler (D, 50 labels)"], (y[rest], predict_with_cutpoints(f[rest], th)), 1)
+            np.add.at(cms["FedRuler (50 labels)"], (y[rest], predict_with_cutpoints(f[rest], th)), 1)
     cmap = matplotlib.colors.LinearSegmentedColormap.from_list("blue", ["#f3f7fc", "#6ea3e3", "#174a8c"])
     fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.4))
     for ax, (name, cm) in zip(axes, cms.items()):
