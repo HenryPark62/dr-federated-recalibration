@@ -106,6 +106,10 @@ def table(doc, rows):
     t = doc.add_table(rows=len(cells), cols=n)
     t.style = "Table Grid"
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    t.autofit = True  # 열 너비를 내용에 맞춤 (고정 등분이면 글자 많은 열만 줄바꿈이 심해짐)
+    lay = OxmlElement("w:tblLayout")
+    lay.set(qn("w:type"), "autofit")
+    t._tbl.tblPr.append(lay)
     for i, row in enumerate(t.rows):  # keep each row whole; repeat the header when a table breaks
         trPr = row._tr.get_or_add_trPr()
         for tag in (("w:cantSplit",) if i else ("w:cantSplit", "w:tblHeader")):
@@ -118,6 +122,8 @@ def table(doc, rows):
             c.text = ""
             p = c.paragraphs[0]
             p.paragraph_format.space_after = Pt(0)
+            if i < 2:  # 머리행과 첫 행은 다음 행과 붙여, 한 줄만 남고 쪼개지지 않게 함
+                p.paragraph_format.keep_with_next = True
             add_inline(p, r[j] if j < len(r) else "", 9, bold=(i == 0))
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
@@ -179,11 +185,17 @@ def main():
                 set_font(r, 18, True)
                 first_h1 = False
                 i += 1
-                while i < len(lines) and lines[i].strip() and not lines[i].startswith("#"):
-                    para(doc, lines[i].strip(), align=WD_ALIGN_PARAGRAPH.CENTER, size=11)
+                while i < len(lines) and not lines[i].startswith("#"):  # 부제와 이름도 제목과 같은 정렬
+                    s2 = lines[i].strip()
                     i += 1
+                    if not s2:
+                        continue
+                    if s2 == "---":
+                        break
+                    para(doc, s2, align=WD_ALIGN_PARAGRAPH.CENTER, size=11)
                 continue
-            doc.add_heading(h.group(2), level=lvl)
+            hp = doc.add_heading(h.group(2), level=lvl)
+            hp.paragraph_format.keep_with_next = True  # 제목만 페이지 끝에 남지 않게
             i += 1
             continue
         if s.startswith("> "):
@@ -207,6 +219,18 @@ def main():
             p = para(doc, s, size=9.5, space_after=2 if is_table else 10,
                      align=None if is_table else WD_ALIGN_PARAGRAPH.CENTER)
             p.paragraph_format.keep_with_next = is_table
+            if is_table:  # 10행 넘는 표는 새 페이지에서 시작해 머리행만 남는 쪽을 없앰
+                nxt = i + 1
+                while nxt < len(lines) and not lines[nxt].strip().startswith("|"):
+                    nxt += 1
+                rows = 0
+                while nxt + rows < len(lines) and lines[nxt + rows].strip().startswith("|"):
+                    rows += 1
+                if rows > 10:  # 바로 앞이 제목이면 제목째 넘겨 제목만 남는 쪽을 없앰
+                    tgt, k = p, len(doc.paragraphs) - 2
+                    while k >= 0 and doc.paragraphs[k].style.name.startswith("Heading"):
+                        tgt, k = doc.paragraphs[k], k - 1
+                    tgt.paragraph_format.page_break_before = True
             p.paragraph_format.keep_together = True
             i += 1
             continue
