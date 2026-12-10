@@ -9,6 +9,7 @@ from pathlib import Path
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
@@ -105,6 +106,12 @@ def table(doc, rows):
     t = doc.add_table(rows=len(cells), cols=n)
     t.style = "Table Grid"
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, row in enumerate(t.rows):  # keep each row whole; repeat the header when a table breaks
+        trPr = row._tr.get_or_add_trPr()
+        for tag in (("w:cantSplit",) if i else ("w:cantSplit", "w:tblHeader")):
+            el = OxmlElement(tag)
+            el.set(qn("w:val"), "true")
+            trPr.append(el)
     for i, r in enumerate(cells):
         for j in range(n):
             c = t.cell(i, j)
@@ -153,6 +160,8 @@ def main():
             img = (SRC.parent / m.group(1)).resolve()
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.keep_with_next = True  # the caption follows; never split them
             p.add_run().add_picture(str(img), width=Cm(16))
             i += 1
             continue
@@ -190,6 +199,15 @@ def main():
         n = re.match(r"\d+\. (.*)", s)
         if n:
             para(doc, n.group(1), style="List Number", space_after=2)
+            i += 1
+            continue
+        cap = re.match(r"\*\*(표|그림) \d+\.\*\*", s)
+        if cap:  # 표 캡션은 표 앞, 그림 캡션은 그림 뒤에 옴
+            is_table = cap.group(1) == "표"
+            p = para(doc, s, size=9.5, space_after=2 if is_table else 10,
+                     align=None if is_table else WD_ALIGN_PARAGRAPH.CENTER)
+            p.paragraph_format.keep_with_next = is_table
+            p.paragraph_format.keep_together = True
             i += 1
             continue
         if re.match(r"\[\d+\] ", s):  # references
