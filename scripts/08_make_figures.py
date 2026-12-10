@@ -77,6 +77,17 @@ def save(fig, out, name):
     print("wrote", name)
 
 
+def grade_counts_as_rows(path):
+    """Expand results/grade_counts.csv (dataset, grade, count) into one row per image.
+
+    Lets figure 1 be redrawn without the datasets: only the per-dataset grade counts are
+    needed, and those are aggregates already printed in the report.
+    """
+    counts = pd.read_csv(path)
+    return pd.DataFrame({"dataset": np.repeat(counts["dataset"].to_numpy(), counts["count"].to_numpy()),
+                         "label": np.repeat(counts["grade"].to_numpy(), counts["count"].to_numpy())})
+
+
 def fig1(df, cfg, out):
     sets = cfg["clients"] + EXTERNAL
     fig, ax = plt.subplots(figsize=(7.2, 2.6))
@@ -326,10 +337,11 @@ def main():
     out.mkdir(exist_ok=True)
     tab = pd.read_csv(res / "summary_table.csv")
     allf = pd.read_csv(res / "all_folds.csv")
-    try:  # figure 1 needs the manifest and the image cache (scripts/01, 03); the rest only needs results/
-        fig1(load_manifest(ROOT / cfg["manifest"], ROOT / cfg["cache_dir"]), cfg, out)
-    except FileNotFoundError as e:
-        print(f"figure 1 skipped: {e}")
+    try:  # the manifest and image cache come from scripts/01 and 03, i.e. from the datasets
+        df1 = load_manifest(ROOT / cfg["manifest"], ROOT / cfg["cache_dir"])
+    except FileNotFoundError:  # no datasets here: fall back to the grade counts shipped in results/
+        df1 = grade_counts_as_rows(res / "grade_counts.csv")
+    fig1(df1, cfg, out)
     fig2(tab, out)
     fig3(tab, out)
     fig4(allf, tab, out)
